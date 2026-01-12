@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sabor a Juntada</title>
+    <!-- CDN de Supabase -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="style.css">
+    <!-- FontAwesome for Icons (Optional structure, using unicode/emoji for lightness is fine too) -->
+</head>
+
+<body>
+
+    <!-- Sticky Header -->
+    <header>
+        <div class="header-content">
+            <a href="#" class="logo">
+                <img src="logo.jpg" alt="Logo"
+                    style="height: 50px; border-radius: 50%; border: 2px solid var(--primary); margin-right: 10px;">
+                Sabor a Juntada
+            </a>
+
+            <div style="display: flex; align-items: center; gap: 1.5rem;">
+                <!-- Cart Trigger -->
+                <div class="cart-trigger" id="cartTrigger">
+                    <span>🛒</span>
+                    <span class="cart-badge" id="cartCountBadge">0</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Hero Section -->
+        <div class="hero">
+            <h1>Sabor a Juntada</h1>
+            <p>Tienda de Merienda & Picada. Calidad artesanal.</p>
+        </div>
+
+        <div id="loading" style="text-align: center; margin-top: 2rem; color: var(--text-muted);">Cargando catálogo...
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="filter-container" id="filterContainer">
+            <!-- Buttons injected here -->
+        </div>
+
+        <div id="productGrid" class="product-grid">
+            <!-- Products will be injected here -->
+        </div>
+    </div>
+
+    <!-- Cart Drawer -->
+    <div class="cart-overlay" id="cartOverlay"></div>
+    <div class="cart-drawer" id="cartDrawer">
+        <div class="drawer-header">
+            <h2>Tu Carrito</h2>
+            <button class="close-drawer" id="closeDrawer">&times;</button>
+        </div>
+        <div class="drawer-body" id="cartItemsContainer">
+            <p style="text-align: center; color: var(--text-muted); margin-top: 2rem;">Tu carrito está vacío.</p>
+        </div>
+        <div class="drawer-footer">
+            <div class="total-row">
+                <span>Total:</span>
+                <span id="cartTotalDisplay">$0.00</span>
+            </div>
+            <button class="checkout-btn" id="checkoutBtn">
+                Pedir por WhatsApp
+            </button>
+        </div>
+    </div>
+
+    <!-- Toasts Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script type="module">
+        import { getProducts, getCategories } from './auth.js';
+
+        const productGrid = document.getElementById('productGrid');
+        const loading = document.getElementById('loading');
+
+        // Cart Elements
+        const cartTrigger = document.getElementById('cartTrigger');
+        const cartOverlay = document.getElementById('cartOverlay');
+        const cartDrawer = document.getElementById('cartDrawer');
+        const closeDrawer = document.getElementById('closeDrawer');
+        const cartItemsContainer = document.getElementById('cartItemsContainer');
+        const cartTotalDisplay = document.getElementById('cartTotalDisplay');
+        const cartCountBadge = document.getElementById('cartCountBadge');
+        const checkoutBtn = document.getElementById('checkoutBtn');
+
+        const filterContainer = document.getElementById('filterContainer');
+
+        let cart = []; // Array of objects
+        let productsCache = [];
+        let currentCategory = 'all';
+
+        // --- Init ---
+        async function init() {
+            // Parallel fetch: Products & Categories
+            const [{ data: products, error: pError }, { data: categories, error: cError }] = await Promise.all([
+                getProducts(),
+                getCategories()
+            ]);
+
+            if (pError) {
+                loading.innerText = 'Error: ' + pError.message;
+                return;
+            }
+
+            productsCache = products;
+            loading.style.display = 'none';
+            renderCategoriesBar(categories || [], products);
+            renderProducts(products); // Render all initially
+        }
+
+        // --- Filter Logic ---
+        function renderCategoriesBar(dbCategories, products) {
+            const catNames = ['Todos', ...dbCategories.map(c => c.nombre)];
+
+            filterContainer.innerHTML = catNames.map(cat => `
+                <button class="filter-btn ${cat === 'Todos' ? 'active' : ''}" 
+                        onclick="window.filterProducts('${cat}', this)">
+                    ${cat}
+                </button>
+            `).join('');
+        }
+
+        window.filterProducts = (category, btn) => {
+            currentCategory = category;
+
+            // Update UI Active State
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Filter Data
+            if (category === 'Todos') {
+                renderProducts(productsCache);
+            } else {
+                const filtered = productsCache.filter(p => p.categoria === category);
+                renderProducts(filtered);
+            }
+        };
+
+        function renderProducts(products) {
+            if (!products || products.length === 0) {
+                productGrid.innerHTML = '<p style="text-align:center; width:100%;">No hay productos disponibles.</p>';
+                return;
+            }
+
+            productGrid.innerHTML = products.map(product => {
+                const variants = product.variantes || [];
+                if (variants.length === 0) return ''; // Skip invalid
+
+                const firstVar = variants[0];
+                const imgUrl = product.imagen_url || 'https://via.placeholder.com/400x300';
+
+                // Determine stock status for default variant
+                const isOutOfStock = (firstVar.stock || 0) <= 0;
+                const stockClass = isOutOfStock ? 'out-of-stock-img' : '';
+                const btnDisabled = isOutOfStock ? 'disabled style="background: #94a3b8; cursor: not-allowed;"' : '';
+                const btnText = isOutOfStock ? 'Sin Stock' : 'Agregar +';
+
+                return `
+                <div class="card" id="card-${product.id}">
+                    <div class="card-img-wrapper">
+                        <img src="${imgUrl}" alt="${product.nombre}" class="${stockClass}">
+                    </div>
+                    <div class="card-body">
+                        <div class="card-category">${product.categoria || 'General'}</div>
+                        <div class="card-title">${product.nombre}</div>
+                        <div class="card-desc">${product.descripcion || ''}</div>
+
+                        <!-- Variants Chips -->
+                        <div class="variants-container">
+                            <div class="variants-label">SELECCIONA VARIANTE</div>
+                            <div class="chips-wrapper">
+                                ${variants.map((v, idx) => `
+                                <div class="chip ${idx === 0 ? 'selected' : ''}" 
+                                     data-idx="${idx}" 
+                                     data-price="${v.precio}"
+                                     data-stock="${v.stock || 0}" 
+                                     onclick="window.selectVariant(${product.id}, ${idx}, this)">
+                                    ${v.nombre_variante}
+                                </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="card-footer">
+                            <div class="price-tag" id="price-${product.id}">$${firstVar.precio}</div>
+                            <button class="add-btn" 
+                                    onclick="window.addToCart(${product.id})" 
+                                    ${btnDisabled}>
+                                ${btnText}
+                            </button>
+                        </div>
+                    </div>
+                    <input type="hidden" id="selected-var-${product.id}" value="0">
+                </div>
+                `;
+            }).join('');
+        }
+
+        // --- Global Functions for inline clicks (exposed to window) ---
+
+        window.selectVariant = (productId, variantIndex, chipEl) => {
+            const card = document.getElementById(`card-${productId}`);
+            const priceEl = document.getElementById(`price-${productId}`);
+            const input = document.getElementById(`selected-var-${productId}`);
+
+            // Update Chips UI
+            const allChips = card.querySelectorAll('.chip');
+            allChips.forEach(c => c.classList.remove('selected'));
+            chipEl.classList.add('selected');
+
+            // Update Price and State
+            const newPrice = chipEl.dataset.price;
+            priceEl.innerText = `$${newPrice}`;
+            input.value = variantIndex;
+
+            // Check Stock
+            const stock = parseInt(chipEl.dataset.stock || 0);
+            const imgEl = card.querySelector('img');
+            const btnEl = card.querySelector('.add-btn');
+
+            if (stock <= 0) {
+                // Out of Stock Logic 
+                imgEl.classList.add('out-of-stock-img');
+                btnEl.disabled = true;
+                btnEl.innerText = 'Sin Stock';
+                btnEl.style.background = '#94a3b8';
+                btnEl.style.cursor = 'not-allowed';
+            } else {
+                // In Stock Logic 
+                imgEl.classList.remove('out-of-stock-img');
+                btnEl.disabled = false;
+                btnEl.innerText = 'Agregar +';
+                btnEl.style.background = ''; // reset to default CSS
+                btnEl.style.cursor = 'pointer';
+            }
+        };
+
+        window.addToCart = (productId) => {
+            const product = productsCache.find(p => p.id == productId);
+            const input = document.getElementById(`selected-var-${productId}`);
+            const variantIndex = parseInt(input.value);
+            const variant = product.variantes[variantIndex];
+
+            // Add to Cart Array
+            cart.push({
+                uniqueId: Date.now(), // simple unique id for removal
+                producto: product,
+                variante: variant
+            });
+
+            updateCartUI();
+            openCart();
+            showToast(`Agregado: ${product.nombre} (${variant.nombre_variante})`);
+        };
+
+        window.removeFromCart = (uniqueId) => {
+            cart = cart.filter(item => item.uniqueId !== uniqueId);
+            updateCartUI();
+        };
+
+        // --- Cart UI Logic ---
+        function updateCartUI() {
+            // Update Badge
+            cartCountBadge.innerText = cart.length;
+
+            // Render Items
+            if (cart.length === 0) {
+                cartItemsContainer.innerHTML = '<p style="text-align: center; color: var(--text-muted); margin-top: 2rem;">Tu carrito está vacío.</p>';
+            } else {
+                cartItemsContainer.innerHTML = cart.map(item => `
+                <div class="cart-item">
+                    <div class="cart-item-details">
+                        <div class="cart-item-title">${item.producto.nombre}</div>
+                        <div class="cart-item-variant">${item.variante.nombre_variante}</div>
+                        <div class="remove-item" onclick="window.removeFromCart(${item.uniqueId})">Eliminar</div>
+                    </div>
+                    <div class="cart-item-price">$${item.variante.precio}</div>
+                </div>
+                `).join('');
+            }
+
+            // Calculate Total
+            const total = cart.reduce((sum, item) => sum + parseFloat(item.variante.precio), 0);
+            cartTotalDisplay.innerText = `$${total.toFixed(2)}`;
+        }
+
+        function openCart() {
+            cartOverlay.classList.add('open');
+            cartDrawer.classList.add('open');
+        }
+
+        function closeCart() {
+            cartOverlay.classList.remove('open');
+            cartDrawer.classList.remove('open');
+        }
+
+        // --- Event Listeners ---
+        cartTrigger.addEventListener('click', openCart);
+        closeDrawer.addEventListener('click', closeCart);
+        cartOverlay.addEventListener('click', closeCart);
+
+        // Checkout
+        checkoutBtn.addEventListener('click', () => {
+            if (cart.length === 0) return;
+
+            let msg = "Hola, me gustaría pedir:\n\n";
+            cart.forEach(item => {
+                msg += `• ${item.producto.nombre} [${item.variante.nombre_variante}] - $${item.variante.precio}\n`;
+            });
+
+            const total = cart.reduce((sum, item) => sum + parseFloat(item.variante.precio), 0);
+            msg += `\n*Total: $${total.toFixed(2)}*`;
+
+            const phone = "5491112345678"; // Replace with real number
+            window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+        });
+
+        // Toast Logic
+        function showToast(message) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerText = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <!-- CDN de Supabase -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body style="background-color: #f1f5f9;">
+
+    <header>
+        <div class="header-content">
+            <span class="logo">Admin Panel</span>
+            <button id="logoutBtn" class="btn-secondary hidden"
+                style="width: auto; padding: 0.5rem 1rem; font-size: 0.8rem;">Cerrar Sesión</button>
+        </div>
+    </header>
+
+    <div class="container">
+
+        <!-- Login Section -->
+        <div id="loginSection" style="max-width: 400px; margin: 4rem auto;" class="admin-card">
+            <h2 style="text-align: center; margin-bottom: 2rem;">Acceso Restringido</h2>
+            <form id="loginForm" class="form-grid">
+                <div class="form-group">
+                    <label>Correo Electrónico</label>
+                    <input type="email" id="email" required placeholder="admin@tienda.com">
+                </div>
+                <div class="form-group">
+                    <label>Contraseña</label>
+                    <input type="password" id="password" required placeholder="••••••••">
+                </div>
+                <button type="submit" style="width: 100%;">Ingresar</button>
+                <div id="loginError" style="color: #ef4444; margin-top: 10px; text-align: center; font-size: 0.9rem;">
+                </div>
+            </form>
+        </div>
+
+        <!-- Dashboard Section -->
+        <div id="dashboardSection" class="hidden">
+            <div style="text-align: center; margin-bottom: 2rem;">
+                <h1 style="font-size: 2rem; color: var(--text-main);">Gestión de Productos</h1>
+                <p style="color: var(--text-muted);">Sube nuevos items a tu tienda</p>
+            </div>
+
+            <div class="admin-card">
+                <form id="productForm">
+                    <div class="form-grid">
+
+                        <!-- Image Upload -->
+                        <div class="form-group">
+                            <label>Imagen del Producto</label>
+                            <div class="drop-zone" id="dropZone">
+                                <input type="file" id="fileInput" accept="image/*">
+                                <div id="dropZoneText">
+                                    <p style="font-size: 1.5rem; margin: 0;">📸</p>
+                                    <p>Arrastra tu imagen aquí o haz click</p>
+                                </div>
+                                <div class="preview-area" id="previewArea">
+                                    <img id="previewImg" src="">
+                                    <p style="font-size: 0.8rem; margin-top: 5px;">Click para cambiar</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Nombre</label>
+                            <input type="text" id="prodName" required placeholder="Ej: Café Especial">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Descripción</label>
+                            <textarea id="prodDesc" rows="3" placeholder="Detalles del producto..."></textarea>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Categoría</label>
+                            <!-- Changed to Select -->
+                            <select id="prodCat" required>
+                                <option value="" disabled selected>Selecciona una categoría...</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label style="display:block; font-weight:600; margin-bottom:0.5rem;">Variantes y
+                                Precios</label>
+                            <div id="variantsContainer"></div>
+                            <button type="button" id="addVariantBtn" class="btn-secondary"
+                                style="width: 100%; border-style: dashed;">+ Agregar Variante</button>
+                        </div>
+                    </div>
+
+                    <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 2rem 0;">
+
+                    <button type="submit" style="width: 100%; padding: 1rem; font-size: 1.1rem;">Publicar
+                        Producto</button>
+                    <div id="productMsg" style="margin-top: 15px; text-align: center; font-weight: 500;"></div>
+                </form>
+            </div>
+
+            <!-- Category Manager Section -->
+            <div style="text-align: center; margin: 3rem 0 2rem;">
+                <h2 style="font-size: 1.8rem; color: var(--text-main);">Gestión de Categorías</h2>
+                <p style="color: var(--text-muted);">Crea y ordena las categorías de la tienda</p>
+            </div>
+
+            <div class="admin-card" style="max-width: 600px;">
+                <div style="display: flex; gap: 1rem; margin-bottom: 2rem;">
+                    <input type="text" id="newCatName" placeholder="Nueva Categoría..."
+                        style="flex: 1; padding: 0.8rem; border: 1px solid var(--border-color); border-radius: 8px;">
+                    <button id="addCatBtn" style="white-space: nowrap;">+ Crear</button>
+                </div>
+                <div id="catList" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    <!-- Categories injected here -->
+                </div>
+            </div>
+
+            <!-- Inventory Section -->
+            <div style="text-align: center; margin: 3rem 0 2rem;">
+                <h2 style="font-size: 1.8rem; color: var(--text-main);">Inventario y Precios</h2>
+                <p style="color: var(--text-muted);">Edita rápidamente stock y precios</p>
+            </div>
+
+            <div class="admin-card" style="max-width: 1000px; overflow-x: auto;">
+                <table id="inventoryTable" style="width: 100%; border-collapse: collapse; min-width: 600px;">
+                    <thead>
+                        <tr style="text-align: left; border-bottom: 2px solid var(--border-color);">
+                            <th style="padding: 1rem;">Producto</th>
+                            <th style="padding: 1rem;">Variante</th>
+                            <th style="padding: 1rem;">Costo ($)</th>
+                            <th style="padding: 1rem;">Stock</th>
+                            <th style="padding: 1rem;">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryBody">
+                        <!-- Rows injected via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Logic -->
+    <script type="module">
+        import { login, logout, onAuthStateChange, createProductWithVariants, uploadImage, getProducts, updateVariant, getCategories, createCategory, updateCategory, deleteCategory, deleteProduct } from './auth.js';
+
+        const loginSection = document.getElementById('loginSection');
+        const dashboardSection = document.getElementById('dashboardSection');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const loginForm = document.getElementById('loginForm');
+        const loginError = document.getElementById('loginError');
+
+        // Check Auth
+        onAuthStateChange((event, session) => {
+            if (session) {
+                loginSection.classList.add('hidden');
+                dashboardSection.classList.remove('hidden');
+                logoutBtn.classList.remove('hidden');
+                loadInventory(); // Load inventory on login
+                loadCategoriesManager(); // Load categories
+            } else {
+                loginSection.classList.remove('hidden');
+                dashboardSection.classList.add('hidden');
+                logoutBtn.classList.add('hidden');
+            }
+        });
+
+        logoutBtn.addEventListener('click', () => logout());
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            loginError.textContent = 'Verificando...';
+            const { error } = await login(document.getElementById('email').value, document.getElementById('password').value);
+            if (error) loginError.textContent = error.message;
+        });
+
+        // --- Drag & Drop Image Logic ---
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewArea = document.getElementById('previewArea');
+        const previewImg = document.getElementById('previewImg');
+        const dropZoneText = document.getElementById('dropZoneText');
+
+        let selectedFile = null;
+
+        fileInput.addEventListener('change', handleFileSelect);
+
+        // Highlight visual feedback
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            }, false);
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                fileInput.files = files; // Assign to input
+                handleFileSelect({ target: fileInput });
+            }
+        });
+
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (file) {
+                selectedFile = file;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    previewImg.src = e.target.result;
+                    previewArea.style.display = 'block';
+                    dropZoneText.style.display = 'none';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // --- Variants Logic ---
+        const variantsContainer = document.getElementById('variantsContainer');
+        const addVariantBtn = document.getElementById('addVariantBtn');
+
+        addVariantRow(); // Add one by default
+
+        addVariantBtn.addEventListener('click', addVariantRow);
+
+        function addVariantRow() {
+            const div = document.createElement('div');
+            div.className = 'variant-row';
+            div.innerHTML = `
+                <input type="text" placeholder="Variante (Ej: 250g)" class="var-name" style="flex:2" required>
+                <input type="number" placeholder="Precio ($)" class="var-price" style="flex:1" required min="0">
+                <button type="button" class="remove-var" style="background:none; border:none; color: #ef4444; font-size:1.2rem; cursor:pointer; padding:0 0.5rem;">&times;</button>
+            `;
+            div.querySelector('.remove-var').addEventListener('click', () => div.remove());
+            variantsContainer.appendChild(div);
+        }
+
+        // --- Submit Logic (Upload + Save) ---
+        const productForm = document.getElementById('productForm');
+        const productMsg = document.getElementById('productMsg');
+
+        productForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // Validate Variants
+            const variantRows = document.querySelectorAll('.variant-row');
+            if (variantRows.length === 0) {
+                alert("Agrega al menos una variante.");
+                return;
+            }
+
+            productMsg.textContent = 'Subiendo imagen y guardando...';
+            productMsg.style.color = 'blue';
+
+            // 1. Upload Image (if selected)
+            let finalImageUrl = '';
+
+            if (selectedFile) {
+                const { publicUrl, error: uploadError } = await uploadImage(selectedFile);
+                if (uploadError) {
+                    productMsg.textContent = 'Error subiendo imagen: ' + uploadError.message;
+                    productMsg.style.color = 'red';
+                    return;
+                }
+                finalImageUrl = publicUrl;
+            } else {
+                // If no file, maybe use a placeholder or leave empty?
+                // For now, let's allow empty if user wants text-only, OR require it.
+                // Let's assume placeholder if empty.
+                finalImageUrl = 'https://via.placeholder.com/400?text=No+Image';
+            }
+
+            // 2. Prepare Data
+            const productData = {
+                nombre: document.getElementById('prodName').value,
+                descripcion: document.getElementById('prodDesc').value,
+                categoria: document.getElementById('prodCat').value,
+                imagen_url: finalImageUrl
+            };
+
+            const variantsData = Array.from(variantRows).map(row => ({
+                nombre_variante: row.querySelector('.var-name').value,
+                precio: row.querySelector('.var-price').value
+            }));
+
+            // 3. Save to DB
+            const { data, error } = await createProductWithVariants(productData, variantsData);
+
+            if (error) {
+                productMsg.textContent = 'Error guardando: ' + error.message;
+                productMsg.style.color = 'red';
+            } else {
+                productMsg.textContent = '¡Producto publicado con éxito!';
+                productMsg.style.color = 'green';
+
+                // Reset Form
+                productForm.reset();
+                selectedFile = null;
+                previewArea.style.display = 'none';
+                dropZoneText.style.display = 'block';
+                variantsContainer.innerHTML = '';
+                addVariantRow();
+                loadInventory(); // Refresh grid
+            }
+        });
+
+        // --- Inventory Managment Logic ---
+        const inventoryBody = document.getElementById('inventoryBody');
+
+        async function loadInventory() {
+            inventoryBody.innerHTML = '<tr><td colspan="5" style="padding:1rem; text-align:center;">Cargando...</td></tr>';
+
+            const { data: products, error } = await getProducts();
+
+            if (error) {
+                inventoryBody.innerHTML = `<tr><td colspan="5" style="color:red; padding:1rem;">Error: ${error.message}</td></tr>`;
+                return;
+            }
+
+            if (!products || products.length === 0) {
+                inventoryBody.innerHTML = '<tr><td colspan="5" style="padding:1rem; text-align:center;">No hay productos.</td></tr>';
+                return;
+            }
+
+            let rowsHtml = '';
+
+            products.forEach(p => {
+                const variants = p.variantes || [];
+                variants.forEach((v, idx) => {
+                    // Only show DELETE PRODUCT button on the first variant row to avoid redundancy
+                    // OR show on all but clarify. Let's show on first row only for cleaner UI.
+                    const deleteBtn = idx === 0
+                        ? `<button onclick="window.delProd(${p.id}, '${p.nombre}')" class="btn-danger" style="margin-left:5px; padding: 0.4rem 0.8rem; font-size: 0.85rem;">🗑️ Producto</button>`
+                        : '';
+
+                    rowsHtml += `
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+                            <td style="padding: 1rem;">
+                                <strong>${p.nombre}</strong>
+                                ${idx === 0 ? '' : '<br><small style="color:var(--text-muted)">(Variante)</small>'}
+                            </td>
+                            <td style="padding: 1rem; color: var(--text-muted);">${v.nombre_variante}</td>
+                            <td style="padding: 1rem;">
+                                <input type="number" id="price-${v.id}" value="${v.precio}" style="width: 80px; padding: 0.4rem; border: 1px solid var(--border-color); border-radius: 4px;">
+                            </td>
+                            <td style="padding: 1rem;">
+                                <input type="number" id="stock-${v.id}" value="${v.stock || 0}" style="width: 60px; padding: 0.4rem; border: 1px solid var(--border-color); border-radius: 4px;">
+                            </td>
+                            <td style="padding: 1rem;">
+                                <button onclick="window.saveRow(${v.id})" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">Guardar</button>
+                                <span id="msg-${v.id}" style="margin-left: 5px; font-size: 0.8rem;"></span>
+                                ${deleteBtn}
+                            </td>
+                        </tr>
+                    `;
+                });
+            });
+
+            inventoryBody.innerHTML = rowsHtml;
+        }
+
+        window.saveRow = async (variantId) => {
+            const priceVal = document.getElementById(`price-${variantId}`).value;
+            const stockVal = document.getElementById(`stock-${variantId}`).value;
+            const msgEl = document.getElementById(`msg-${variantId}`);
+
+            msgEl.textContent = '⏳';
+
+            const { error } = await updateVariant(variantId, {
+                precio: priceVal,
+                stock: stockVal
+            });
+
+            if (error) {
+                msgEl.textContent = '❌ Error';
+                console.error(error);
+            } else {
+                msgEl.textContent = '✅';
+                setTimeout(() => msgEl.textContent = '', 2000);
+            }
+        };
+
+        window.delProd = async (id, name) => {
+            if (confirm(`¿ESTÁS SEGURO?\n\nVas a eliminar el producto "${name}" y TODAS sus variantes.\nEsta acción no se puede deshacer.`)) {
+
+                // Show global loading or toast? Let's just block UI slightly or simple alert.
+                // Or update that row to say "Deleting..."
+
+                const { error } = await deleteProduct(id);
+                if (error) {
+                    alert('Error al eliminar: ' + error.message);
+                } else {
+                    // Success
+                    loadInventory();
+                }
+            }
+        };
+
+        // --- Category Management Logic ---
+        const catList = document.getElementById('catList');
+        const newCatName = document.getElementById('newCatName');
+        const addCatBtn = document.getElementById('addCatBtn');
+        const prodCatSelect = document.getElementById('prodCat');
+
+        addCatBtn.addEventListener('click', async () => {
+            const name = newCatName.value;
+            if (!name) return;
+
+            // Default order: count existing + 1 (simple logic)
+            const currentCount = catList.children.length;
+            await createCategory(name, currentCount + 1);
+            newCatName.value = '';
+            loadCategoriesManager();
+        });
+
+        async function loadCategoriesManager() {
+            const { data: cats, error } = await getCategories();
+            if (error) {
+                console.error(error);
+                return;
+            }
+
+            // 1. Populate Product Select
+            prodCatSelect.innerHTML = '<option value="" disabled selected>Selecciona una categoría...</option>' +
+                cats.map(c => `<option value="${c.nombre}">${c.nombre}</option>`).join('');
+
+            // 2. Populate Manager List
+            catList.innerHTML = cats.map((c, index) => `
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 1rem; background: var(--bg-color); border-radius: 8px;">
+                    <span style="font-weight: 600;">${c.nombre}</span>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <button onclick="window.moveCat(${c.id}, ${c.orden}, -1)" class="btn-secondary" style="padding: 0.4rem;" ${index === 0 ? 'disabled' : ''}>⬆️</button>
+                        <button onclick="window.moveCat(${c.id}, ${c.orden}, 1)" class="btn-secondary" style="padding: 0.4rem;" ${index === cats.length - 1 ? 'disabled' : ''}>⬇️</button>
+                        <button onclick="window.delCat(${c.id})" class="btn-danger" style="padding: 0.4rem;">🗑️</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        window.delCat = async (id) => {
+            if (confirm('¿Eliminar esta categoría?')) {
+                await deleteCategory(id);
+                loadCategoriesManager();
+            }
+        };
+
+        window.moveCat = async (id, currentOrder, direction) => {
+            // Swap logic is tricky with gaps, but simple swap with adjacent works for small lists.
+            // A better way is: get all, swap in array, update all orders.
+            // Let's implement robust "Swap with neighbor".
+
+            const { data: allCats } = await getCategories();
+            const index = allCats.findIndex(c => c.id === id);
+            const neighborIndex = index + direction;
+
+            if (neighborIndex < 0 || neighborIndex >= allCats.length) return;
+
+            const me = allCats[index];
+            const neighbor = allCats[neighborIndex];
+
+            // Swap orders values. If they are equal, we force distinct.
+            // Safe bet: just re-assign index as order for everyone to clean up.
+
+            // 1. Re-order array in memory
+            const temp = allCats[index];
+            allCats[index] = allCats[neighborIndex];
+            allCats[neighborIndex] = temp;
+
+            // 2. Update everyone's order in DB
+            // (Promise.all)
+            await Promise.all(allCats.map((c, i) => updateCategory(c.id, { orden: i + 1 })));
+
+            loadCategoriesManager();
+        };
+
+    </script>
+</body>
+
+</html>
